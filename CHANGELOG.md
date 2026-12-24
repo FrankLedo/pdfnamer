@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.3.2](https://github.com/FrankLedo/pdfnamer/compare/v2.3.1...v2.3.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* move duplicates to a folder when the Trash is blocked ([#25](https://github.com/FrankLedo/pdfnamer/issues/25)) ([883d5e3](https://github.com/FrankLedo/pdfnamer/commit/883d5e331632128cc477237d7d0ac73d67ae414f))
+
 ## [2.3.1](https://github.com/FrankLedo/pdfnamer/compare/v2.3.0...v2.3.1) (2026-12-24)
 
 
