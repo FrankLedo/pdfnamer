@@ -94,6 +94,16 @@ describe('unfinished downloads', { concurrency: true }, () => {
     assert.deepEqual(files, [NAME]);
   });
 
+  test('a PDF without an end marker can use a date under its company\'s own label', async (t) => {
+    const { files } = await run(t, pdf(`Acme Statement ${`) Tj 0 -12 Td (${'x'.repeat(60)}`.repeat(40)} Nov 1 to Nov 30, 2026`).replace('%%EOF', ''), { age: 60 });
+    assert.deepEqual(files, [FILED]);
+  });
+
+  test('a fast-web-view PDF missing only its last newline is still named', async (t) => {
+    const { files } = await run(t, `%PDF-1.4\n1 0 obj\n<< /Linearized 1 /L 99999 >>\nendobj\n${WHOLE.slice(9)}`.replace('99999', (m) => String(WHOLE.length + 44).padStart(5, '0')).trimEnd(), { age: 60 });
+    assert.deepEqual(files, [FILED]);
+  });
+
   test('a PDF without an end marker is named only from a date in its text', async (t) => {
     const dir = folder(t, { 'Acme Statement - A.pdf': WHOLE.replace('%%EOF', ''), [NAME]: pdf('').replace('%%EOF', '') }, 60);
     const { files } = await start(dir);
@@ -115,11 +125,12 @@ describe('unfinished downloads', { concurrency: true }, () => {
   });
 
   test('a slow download does not hold up a finished one', async (t) => {
-    const dir = folder(t, { 'Acme Statement - A.pdf': WHOLE.slice(0, 300), 'Acme Statement - B.pdf': WHOLE });
+    const other = pdf('Acme Statement Nov 1 to Nov 30, 2026, second account');
+    const dir = folder(t, { 'Acme Statement - A.pdf': other.slice(0, 300), 'Acme Statement - B.pdf': WHOLE });
     const result = start(dir);
     await sleep(3800);
     assert.ok(existsSync(join(dir, FILED)), 'B is filed while A is unfinished');
-    appendFileSync(join(dir, 'Acme Statement - A.pdf'), WHOLE.slice(300));
+    appendFileSync(join(dir, 'Acme Statement - A.pdf'), other.slice(300));
     assert.deepEqual((await result).files, [FILED.replace('.pdf', ' (2).pdf'), FILED]);
   });
 

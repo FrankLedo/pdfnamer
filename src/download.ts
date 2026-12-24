@@ -11,7 +11,7 @@ export type Download = 'complete' | 'unmarked' | 'cut off';
 const POLL_MS = 500;
 const SETTLED_MS = 2000;   // no changes for this long, with an end marker
 const STALLED_MS = 30000;  // the same without one, so a pause isn't taken for the end
-const LIMIT_MS = 300000;   // give up on a file that never stops changing
+const LIMIT_MS = 300000;   // longest wait for any one file
 
 function look(path: string): { state: Download; size: number; mtimeMs: number } {
   const fd = openSync(path, 'r');
@@ -24,8 +24,9 @@ function look(path: string): { state: Download; size: number; mtimeMs: number } 
     const head = read(0);
     const tail = read(Math.max(0, size - 1024));
     // A fast-web-view PDF has an end marker near the front, but states its length.
+    // Allow a few missing bytes, such as a dropped final newline.
     const length = head.includes('/Linearized') ? Number(head.match(/\/L\s+(\d+)/)?.[1] ?? 0) : 0;
-    const state = size === 0 || size < length ? 'cut off' : tail.includes('%%EOF') ? 'complete' : 'unmarked';
+    const state = size === 0 || size < length - 8 ? 'cut off' : tail.includes('%%EOF') ? 'complete' : 'unmarked';
     return { state, size, mtimeMs };
   } finally {
     closeSync(fd);

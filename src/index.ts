@@ -728,15 +728,17 @@ Output path:
   for await (const { path: fullPath, state } of downloads([...new Set(pdfs)])) {
     const pdf = basename(fullPath);
     const pdfText = state === 'cut off' ? '' : await extractText(fullPath);
-    if (state === 'cut off' || (state === 'unmarked' && !extractDate(pdfText, config.date_labels))) {
+    const getText = async (): Promise<string> => pdfText;
+
+    const { company } = await matchCompany(fullPath, getText, config.companies);
+    const dateLabels = company?.date_labels ?? config.date_labels;
+
+    if (state === 'cut off' || (state === 'unmarked' && !extractDate(pdfText, dateLabels))) {
       // Part of it may be missing, and its filename alone could give the wrong date.
       console.log(`UNREADABLE ${pdf}`);
       nSkipped++;
       continue;
     }
-    const getText = async (): Promise<string> => pdfText;
-
-    const { company } = await matchCompany(fullPath, getText, config.companies);
 
     if (!company) {
       const rawText = await getText();
@@ -768,9 +770,8 @@ Output path:
       continue;
     }
 
-    const dateLabels = company.date_labels ?? config.date_labels;
     const isoDate = extractDate(await getText(), dateLabels)
-      ?? (state === 'complete' ? parseDate(basename(fullPath, '.pdf')) : null);
+      ?? parseDate(basename(fullPath, '.pdf'));
 
     if (!isoDate) {
       const snippet = (await getText()).slice(0, 300).replace(/\s+/g, ' ').trim();
