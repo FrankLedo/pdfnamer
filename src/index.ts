@@ -9,6 +9,7 @@ import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { installWatcher, uninstallWatcher } from './watcher.js';
 import { findDuplicate, trashDuplicate } from './duplicates.js';
+import { downloads } from './download.js';
 
 // pdfjs-dist requires a worker even in Node — point it at the bundled file
 const require = createRequire(import.meta.url);
@@ -727,16 +728,33 @@ Output path:
     return true;
   };
 
-  for (const fullPath of pdfs) {
-    const pdf = basename(fullPath);
-    let cachedText: string | null = null;
-    const getText = async (): Promise<string> => {
-      if (cachedText === null) cachedText = await extractText(fullPath);
-      return cachedText;
-    };
+  // Returns false if the file couldn't be moved, for example because another run got to it first.
+  const move = (source: string, target: string): boolean => {
+    try {
+      mkdirSync(dirname(target), { recursive: true });
+      renameSync(source, target);
+      return true;
+    } catch (e) {
+      console.log(`FAILED     ${(e as Error).message}`);
+      nSkipped++;
+      return false;
+    }
+  };
 
-    const { company, text } = await matchCompany(fullPath, getText, config.companies);
-    if (text) cachedText = text;
+  for await (const { path: fullPath, state } of downloads([...new Set(pdfs)])) {
+    const pdf = basename(fullPath);
+    const pdfText = state === 'cut off' ? '' : await extractText(fullPath);
+    const getText = async (): Promise<string> => pdfText;
+
+    const { company } = await matchCompany(fullPath, getText, config.companies);
+    const dateLabels = company?.date_labels ?? config.date_labels;
+
+    if (state === 'cut off' || (state === 'unmarked' && !extractDate(pdfText, dateLabels))) {
+      // Part of it may be missing, and its filename alone could give the wrong date.
+      console.log(`UNREADABLE ${pdf}`);
+      nSkipped++;
+      continue;
+    }
 
     if (!company) {
       const rawText = await getText();
@@ -755,7 +773,7 @@ Output path:
           const tag = dryRun ? 'DRY RUN' : 'RENAME ';
           console.log(`${tag}    ${pdf}`);
           console.log(`           → ${target}`);
-          if (!dryRun) renameSync(fullPath, target);
+          if (!dryRun && !move(fullPath, target)) continue;
           nRenamed++;
           continue;
         }
@@ -769,7 +787,6 @@ Output path:
       continue;
     }
 
-    const dateLabels = company.date_labels ?? config.date_labels;
     const isoDate = extractDate(await getText(), dateLabels)
       ?? parseDate(basename(fullPath, '.pdf'));
 
@@ -804,10 +821,7 @@ Output path:
     console.log(`${tag}    ${pdf}`);
     console.log(`           → ${target}`);
 
-    if (!dryRun) {
-      if (!config.rename_in_place) mkdirSync(effectiveDir, { recursive: true });
-      renameSync(fullPath, target);
-    }
+    if (!dryRun && !move(fullPath, target)) continue;
     nRenamed++;
   }
 

@@ -160,9 +160,11 @@ pdfnamer processes each PDF in two phases. **Company order matters: the first ma
 
 **Company identification**
 
-1. Check each company's `filename_patterns` against the PDF filename (fast, no PDF parsing needed). First match wins.
+1. Check each company's `filename_patterns` against the PDF filename before looking at its text. First match wins.
 2. If no pattern matches, extract the PDF text and scan for each company's `keywords` in order. First match wins.
 3. If still no match, report `UNMATCHED` with a text snippet to help you add a new entry.
+
+A PDF that is still downloading is given time to finish first, without holding up the others. If it stops arriving partway, it's reported as `UNREADABLE` and left in place, because its filename alone could give the wrong date.
 
 **Ordering example:** Two credit cards from the same bank share a generic bank keyword. Put the card-specific entries first; the generic bank entry acts as a catch-all:
 
