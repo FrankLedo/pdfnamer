@@ -211,7 +211,7 @@ existing one and any numbered copies (`(2)`, `(3)`, ...):
 When the Trash isn't available, the new copy goes to a `Duplicates` folder beside it
 instead, for you to empty. macOS doesn't let background jobs use the Trash, so this
 is what the [folder watcher](#folder-watcher-macos) does. It also applies before
-macOS 15 and on other systems, which don't show notifications.
+macOS 15 and on other systems. Notifications are macOS only.
 
 Set `"duplicates": "leave"` to report duplicates and leave them where they are, or
 use `--dry-run` to see them without touching them.
