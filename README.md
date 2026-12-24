@@ -199,11 +199,12 @@ existing one and any numbered copies (`(2)`, `(3)`, ...):
 
 - **Same document:** the new copy is moved to the Trash, a notification names the
   file you already have, and the log shows `DUPLICATE`. Files match when their
-  bytes are identical, or when all of their text and form values are. Pages with
-  little or no text, such as scans, must also contain identical images. Many sites
-  regenerate the PDF on every download, so the bytes alone often differ.
+  bytes are identical, or when everything drawn on every page is: text, images,
+  graphics, form values, and annotations. Many sites regenerate the PDF on every
+  download, so the bytes alone often differ.
 - **Different document, or one that can't be compared reliably:** both are kept,
-  and the new one gets a number.
+  and the new one gets a number. PDFs with digital signatures, attachments, or XFA
+  forms only match when their bytes are identical.
 
 Moving to the Trash requires macOS 15 or later. Elsewhere, duplicates are reported
 and left in place. Set `"duplicates": "leave"` to get that behavior everywhere, or
