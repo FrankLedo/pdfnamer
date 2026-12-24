@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.3.0](https://github.com/FrankLedo/pdfnamer/compare/v2.2.1...v2.3.0) (2026-12-24)
+
+
+### Features
+
+* detect repeat downloads instead of numbering them ([#19](https://github.com/FrankLedo/pdfnamer/issues/19)) ([21598b7](https://github.com/FrankLedo/pdfnamer/commit/21598b7ee191527620763400da9afe0bb1c95e4a))
+
 ## [2.2.1](https://github.com/FrankLedo/pdfnamer/compare/v2.2.0...v2.2.1) (2026-12-24)
 
 
