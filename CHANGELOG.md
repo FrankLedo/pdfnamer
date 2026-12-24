@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.2.1](https://github.com/FrankLedo/pdfnamer/compare/v2.2.0...v2.2.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* wait for downloads to finish before naming them ([#20](https://github.com/FrankLedo/pdfnamer/issues/20)) ([394225b](https://github.com/FrankLedo/pdfnamer/commit/394225bbd1f5331f19f23c473faea2790414fb10))
+
 ## [2.2.0](https://github.com/FrankLedo/pdfnamer/compare/v2.1.0...v2.2.0) (2026-09-18)
 
 
