@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { installWatcher, uninstallWatcher } from './watcher.js';
+import { findDuplicate, trashDuplicate } from './duplicates.js';
 
 // pdfjs-dist requires a worker even in Node — point it at the bundled file
 const require = createRequire(import.meta.url);
@@ -46,6 +47,7 @@ interface Config {
   companies: CompanyConfig[];
   rename_in_place?: boolean;
   unmatched_prefix?: boolean;
+  duplicates?: 'trash' | 'leave';
 }
 
 // ---------------------------------------------------------------------------
@@ -709,7 +711,21 @@ Output path:
   const config = loadConfig(values.config);
   const dryRun = values['dry-run'];
 
-  let nRenamed = 0, nUnchanged = 0, nSkipped = 0;
+  let nRenamed = 0, nUnchanged = 0, nSkipped = 0, nDuplicate = 0;
+
+  // Reports (and, unless configured otherwise, trashes) a repeat download.
+  const handledAsDuplicate = async (source: string, dir: string, name: string): Promise<boolean> => {
+    const existing = await findDuplicate(source, dir, name);
+    if (!existing) return false;
+    console.log(`DUPLICATE  ${basename(source)}`);
+    console.log(`           = ${existing}`);
+    if (!dryRun) {
+      const trashed = (config.duplicates ?? 'trash') === 'trash' && trashDuplicate(source, existing);
+      console.log(`           ${trashed ? 'moved to Trash' : 'left in place'}`);
+    }
+    nDuplicate++;
+    return true;
+  };
 
   for (const fullPath of pdfs) {
     const pdf = basename(fullPath);
@@ -734,6 +750,7 @@ Output path:
         if (isoDate && !/^\d{4}-\d{2}-\d{2}/.test(currentName)) {
           const { formatted } = formatDate(isoDate, config.date_format);
           const newName = `${formatted} - ${currentName}`;
+          if (await handledAsDuplicate(fullPath, dirname(fullPath), newName)) continue;
           const target = uniqueTarget(dirname(fullPath), newName);
           const tag = dryRun ? 'DRY RUN' : 'RENAME ';
           console.log(`${tag}    ${pdf}`);
@@ -779,6 +796,8 @@ Output path:
       continue;
     }
 
+    if (await handledAsDuplicate(fullPath, effectiveDir, newName)) continue;
+
     const target = uniqueTarget(effectiveDir, newName);
 
     const tag = dryRun ? 'DRY RUN' : 'RENAME ';
@@ -792,7 +811,7 @@ Output path:
     nRenamed++;
   }
 
-  console.log(`\n${nRenamed} renamed, ${nUnchanged} unchanged, ${nSkipped} skipped`);
+  console.log(`\n${nRenamed} renamed, ${nUnchanged} unchanged, ${nSkipped} skipped${nDuplicate ? `, ${nDuplicate} duplicate${nDuplicate > 1 ? 's' : ''}` : ''}`);
 }
 
 main();
