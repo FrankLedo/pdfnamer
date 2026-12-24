@@ -128,7 +128,8 @@ describe('unfinished downloads', { concurrency: true }, () => {
     const other = pdf('Acme Statement Nov 1 to Nov 30, 2026, second account');
     const dir = folder(t, { 'Acme Statement - A.pdf': other.slice(0, 300), 'Acme Statement - B.pdf': WHOLE });
     const result = start(dir);
-    await sleep(3800);
+    // A would be given up on after 30 seconds, so B has to be filed well before that.
+    for (let i = 0; i < 100 && !existsSync(join(dir, FILED)); i++) await sleep(200);
     assert.ok(existsSync(join(dir, FILED)), 'B is filed while A is unfinished');
     appendFileSync(join(dir, 'Acme Statement - A.pdf'), other.slice(300));
     assert.deepEqual((await result).files, [FILED.replace('.pdf', ' (2).pdf'), FILED]);
@@ -159,7 +160,7 @@ describe('unfinished downloads', { concurrency: true }, () => {
   });
 
   test('a file that disappears while downloading does not stop the run', async (t) => {
-    const { out } = await run(t, '', { during: async (file) => { await sleep(1000); rmSync(file); } });
+    const { out } = await run(t, '', { during: async (file) => { await sleep(6000); rmSync(file); } });
     assert.match(out, /1 skipped/);
   });
 
