@@ -12,14 +12,14 @@ const CLI = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const BODY = 'Acme Power statement for service at the usual address, thank you for your business.';
 
 // Minimal one-page PDF. `id` changes the bytes without changing the page. The rest
-// adds to it: `draw` page content, `page`/`catalog`/`fonts` dictionary entries, and
+// adds to it: `draw` page content, `page`/`catalog`/`resources`/`fonts` dictionary entries, and
 // `objs` extra objects, numbered from 6. Object 6 is available to `draw` as /Im1.
-function pdf(text, { id = '0', draw = '', page = '', catalog = '', fonts = '', objs: extra = [] } = {}) {
+function pdf(text, { id = '0', draw = '', page = '', catalog = '', resources = '', fonts = '', objs: extra = [] } = {}) {
   const content = `BT /F1 6 Tf 20 700 Td (${text}) Tj ET ${draw}`;
   const objs = [
     `<< /Type /Catalog /Pages 2 0 R ${catalog} >>`,
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R ${page} /Resources << /Font << /F1 5 0 R ${fonts} >> /XObject << /Im1 6 0 R >> >> >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R ${page} /Resources << ${resources} /Font << /F1 5 0 R ${fonts} >> /XObject << /Im1 6 0 R >> >> >>`,
     stream('', content),
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     ...extra,
@@ -46,6 +46,12 @@ const mask = (bits) => ({ draw: PAINT, objs: [stream(`${IMAGE} /Width 8 /ImageMa
 const fax = (hex) => ({
   draw: PAINT,
   objs: [stream(`${IMAGE} /Width 8 /ImageMask true /BitsPerComponent 1 /Filter [/ASCIIHexDecode /CCITTFaxDecode] /DecodeParms [null << /K -1 /Columns 8 /Rows 1 >>]`, hex)],
+});
+const layer = (state) => ({
+  draw: '/OC /L BDC 20 20 m 90 60 l S EMC',
+  resources: '/Properties << /L 6 0 R >>',
+  catalog: `/OCProperties << /OCGs [6 0 R] /D << /${state} [6 0 R] >> >>`,
+  objs: ['<< /Type /OCG /Name (Paid) >>'],
 });
 const annot = (dict) => ({ page: '/Annots [6 0 R]', objs: [`<< /Type /Annot /Rect [0 0 100 20] ${dict} >>`] });
 const field = (value) => ({ ...annot(`/Subtype /Widget /FT /Tx /T (f) /V (${value})`), catalog: '/AcroForm << /Fields [6 0 R] >>' });
@@ -106,6 +112,7 @@ const VISIBLY_DIFFERENT = [
   ['a scanned image', gray('A'), gray('B')],
   ['a stencil-mask image', mask('A'), mask('B')],
   ['a fax-encoded image', fax('800800'), fax('26A2002002')],
+  ['whether a layer is shown', layer('ON'), layer('OFF')],
   ['a drawn signature', {}, { draw: '20 20 m 90 60 l S' }],
   ['a line position', { draw: '20 20 m 90 60 l S' }, { draw: '20 20 m 90 61 l S' }],
   ['a checkbox position', { draw: 'BT /F1 6 Tf 20 500 Td (X) Tj ET' }, { draw: 'BT /F1 6 Tf 20 480 Td (X) Tj ET' }],
@@ -128,6 +135,7 @@ for (const [what, options] of [
   ['images', gray('A')],
   ['stencil masks', mask('A')],
   ['fax-encoded images', fax('800800')],
+  ['layers', layer('ON')],
   ['drawings', { draw: '20 20 m 90 60 l S' }],
   ['form fields', field('Ann')],
   ['Type 3 fonts', type3('0 0 500 500 re')],
@@ -140,6 +148,8 @@ for (const [what, options] of [
 
 for (const [what, options] of [
   ['attachments', (n) => ({ catalog: '/Names << /EmbeddedFiles << /Names [(a) 6 0 R] >> >>', objs: ['<< /Type /Filespec /F (a.txt) /EF << /F 7 0 R >> >>', stream('/Type /EmbeddedFile', n)] })],
+  ['a file attached to a page', (n) => ({ page: '/Annots [6 0 R]', objs: ['<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 20 20] /FS 7 0 R >>', '<< /Type /Filespec /F (a.txt) /EF << /F 8 0 R >> >>', stream('/Type /EmbeddedFile', n)] })],
+  ['an unflagged digital signature', (n) => ({ ...annot(`/Subtype /Widget /FT /Sig /T (s) /V << /Type /Sig /Name (${n}) >>`), catalog: '/AcroForm << /Fields [6 0 R] >>' })],
   ['XFA form data', (n) => ({ catalog: '/AcroForm << /Fields [] /XFA 6 0 R >>', objs: [stream('', `<a>${n}</a>`)] })],
   ['a digital signature', (n) => ({ ...annot(`/Subtype /Widget /FT /Sig /T (s) /V << /Type /Sig /Name (${n}) >>`), catalog: '/AcroForm << /SigFlags 3 /Fields [6 0 R] >>' })],
   ['an undecodable image', (n) => ({ draw: PAINT, objs: [stream(`${IMAGE} /Width 8 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /JBIG2Decode`, `corrupt image data ${n}`)] })],

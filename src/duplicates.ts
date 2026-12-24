@@ -102,6 +102,8 @@ async function fingerprint(data: Buffer): Promise<string | null> {
     if (info.IsXFAPresent || info.IsSignaturesPresent || (await doc.getAttachments())) return null;
 
     const hash = createHash('sha256');
+    const layers = [...(await doc.getOptionalContentConfig())] as Array<[string, { visible: boolean }]>;
+    hash.update(JSON.stringify(layers.map(([id, layer]) => [id, layer.visible])));
     let hasContent = false;
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i);
@@ -111,10 +113,14 @@ async function fingerprint(data: Buffer): Promise<string | null> {
         hash.update(JSON.stringify([fnArray[op], await describe(page, argsArray[op], seen)]));
         hasContent ||= DRAWS.has(fnArray[op]) || (fnArray[op] === OPS.showText && argsArray[op][0].length > 0);
       }
-      const annotations = (await page.getAnnotations()).map(a => [
-        a.subtype, a.rect, a.fieldName, a.fieldValue, a.contentsObj?.str,
-      ]);
-      hash.update(JSON.stringify(['page', page.view, page.rotate, annotations]));
+      const annotations = await page.getAnnotations();
+      // An attached file or a signature isn't drawn, and the checks above miss these.
+      if (annotations.some(a => a.subtype === 'FileAttachment' || a.fieldType === 'Sig')) return null;
+      hash.update(JSON.stringify([
+        'page', page.view, page.rotate,
+        annotations.map(a => [a.subtype, a.rect, a.fieldName, a.fieldValue, a.contentsObj?.str]),
+      ]));
+      page.cleanup(); // free decoded images, which add up quickly in long scans
     }
     return hasContent ? hash.digest('hex') : null;
   } catch {
