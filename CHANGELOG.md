@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.3.1](https://github.com/FrankLedo/pdfnamer/compare/v2.3.0...v2.3.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* publish with npm trusted publishing ([#23](https://github.com/FrankLedo/pdfnamer/issues/23)) ([f287b0b](https://github.com/FrankLedo/pdfnamer/commit/f287b0b0732147925f2e46d903c743c434e1e167))
+
 ## [2.3.0](https://github.com/FrankLedo/pdfnamer/compare/v2.2.1...v2.3.0) (2026-12-24)
 
 
