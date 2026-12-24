@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync, existsSync, readdirSync, rmSync, linkSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync, readdirSync, rmSync, linkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { findDuplicate, trashDuplicate } from '../dist/duplicates.js';
+import { findDuplicate, setAsideDuplicate } from '../dist/duplicates.js';
 
 const CLI = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const BODY = 'Acme Power statement for service at the usual address, thank you for your business.';
@@ -201,27 +201,65 @@ test('a missing target folder has no duplicates', async (t) => {
   assert.equal(await findDuplicate(join(dir, 'new.pdf'), join(dir, 'nope'), 'Bill'), null);
 });
 
-test('trashDuplicate trashes the new file, then notifies with the kept name', () => {
+// Records commands; `fail` names the ones that throw.
+function runner(...fail) {
   const calls = [];
-  const run = (cmd, args) => calls.push([cmd, args]);
-  assert.equal(trashDuplicate('/d/new.pdf', '/f/Bill "x".pdf', run, 'darwin'), true);
-  assert.deepEqual(calls[0], ['/usr/bin/trash', ['-s', '/d/new.pdf']]);
+  const run = (cmd, args) => {
+    calls.push([cmd, args]);
+    if (fail.some((f) => cmd.endsWith(f))) throw new Error('no');
+  };
+  return { calls, run };
+}
+const names = (dir) => readdirSync(dir).sort();
+
+test('setAsideDuplicate trashes the new file, then notifies with the kept name', (t) => {
+  const dir = workspace(t, { 'new.pdf': 'x' });
+  const { calls, run } = runner();
+  assert.equal(setAsideDuplicate(join(dir, 'new.pdf'), '/f/Bill "x".pdf', run, 'darwin'), 'moved to Trash');
+  assert.deepEqual(calls[0], ['/usr/bin/trash', ['-s', join(dir, 'new.pdf')]]);
   assert.equal(calls[1][0], '/usr/bin/osascript');
-  assert.equal(calls[1][1].at(-1), 'Already have Bill "x"');
+  assert.deepEqual(calls[1][1].slice(-2), ['Duplicate moved to Trash', 'Already have Bill "x"']);
+  assert.deepEqual(names(dir), ['new.pdf']); // the fake runner moved nothing, and nor did the fallback
 });
 
-test('trashDuplicate reports failure without notifying when the Trash is unavailable', () => {
-  let calls = 0;
-  const fail = () => { calls++; throw new Error('no'); };
-  assert.equal(trashDuplicate('/d/new.pdf', '/f/Bill.pdf', fail, 'darwin'), false);
-  assert.equal(calls, 1);
-  assert.equal(trashDuplicate('/d/new.pdf', '/f/Bill.pdf', fail, 'linux'), false);
-  assert.equal(calls, 1);
+test('setAsideDuplicate uses a Duplicates folder when the Trash refuses, and still notifies', (t) => {
+  const dir = workspace(t, { 'new.pdf': 'x' });
+  const { calls, run } = runner('trash');
+  const target = join(dir, 'Duplicates', 'new.pdf');
+  assert.equal(setAsideDuplicate(join(dir, 'new.pdf'), '/f/Bill.pdf', run, 'darwin'), `moved to ${target}`);
+  assert.deepEqual(names(dir), ['Duplicates']);
+  assert.deepEqual(names(join(dir, 'Duplicates')), ['new.pdf']);
+  assert.deepEqual(calls[1][1].slice(-2), ['Duplicate moved to Duplicates folder', 'Already have Bill']);
 });
 
-test('trashDuplicate still succeeds when only the notification fails', () => {
-  const run = (cmd) => { if (cmd.endsWith('osascript')) throw new Error('no'); };
-  assert.equal(trashDuplicate('/d/new.pdf', '/f/Bill.pdf', run, 'darwin'), true);
+test('setAsideDuplicate never overwrites a file in the Duplicates folder', (t) => {
+  const dir = workspace(t, { 'new.pdf': 'newer' });
+  mkdirSync(join(dir, 'Duplicates'));
+  writeFileSync(join(dir, 'Duplicates', 'new.pdf'), 'older');
+  setAsideDuplicate(join(dir, 'new.pdf'), '/f/Bill.pdf', runner('trash').run, 'darwin');
+  assert.deepEqual(names(join(dir, 'Duplicates')), ['new (2).pdf', 'new.pdf']);
+  assert.equal(readFileSync(join(dir, 'Duplicates', 'new.pdf'), 'utf8'), 'older');
+});
+
+test('setAsideDuplicate uses the Duplicates folder without running anything off macOS', (t) => {
+  const dir = workspace(t, { 'new.pdf': 'x' });
+  const { calls, run } = runner();
+  setAsideDuplicate(join(dir, 'new.pdf'), '/f/Bill.pdf', run, 'linux');
+  assert.deepEqual(names(join(dir, 'Duplicates')), ['new.pdf']);
+  assert.equal(calls.length, 0);
+});
+
+test('setAsideDuplicate leaves the file, without notifying, when it cannot be moved at all', (t) => {
+  const dir = workspace(t, { 'new.pdf': 'x', Duplicates: 'a file, not a folder' });
+  const { calls, run } = runner('trash');
+  assert.equal(setAsideDuplicate(join(dir, 'new.pdf'), '/f/Bill.pdf', run, 'darwin'), 'left in place');
+  assert.deepEqual(names(dir), ['Duplicates', 'new.pdf']);
+  assert.equal(calls.length, 1);
+});
+
+test('setAsideDuplicate still succeeds when only the notification fails', (t) => {
+  const dir = workspace(t, { 'new.pdf': 'x' });
+  assert.equal(setAsideDuplicate(join(dir, 'new.pdf'), '/f/Bill.pdf', runner('osascript').run, 'darwin'), 'moved to Trash');
 });
 
 function runCli(t, { first, second, config = {}, args = [] }) {
