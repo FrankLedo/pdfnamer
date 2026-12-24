@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { installWatcher, uninstallWatcher } from './watcher.js';
-import { waitForDownload } from './download.js';
+import { downloads } from './download.js';
 
 // pdfjs-dist requires a worker even in Node — point it at the bundled file
 const require = createRequire(import.meta.url);
@@ -138,11 +138,8 @@ function initConfig(configPath?: string): void {
 // PDF text extraction
 // ---------------------------------------------------------------------------
 
-// Returns null if the file can't be read as a PDF, such as an unfinished download.
-// A password-protected PDF is complete, so it counts as having no text.
-async function extractText(pdfPath: string): Promise<string | null> {
+async function extractText(pdfPath: string): Promise<string> {
   try {
-    await waitForDownload(pdfPath);
     const data = new Uint8Array(readFileSync(pdfPath));
     const doc = await getDocument({ data, verbosity: 0 }).promise;
     const pages: string[] = [];
@@ -156,8 +153,8 @@ async function extractText(pdfPath: string): Promise<string | null> {
       );
     }
     return pages.join('\n');
-  } catch (e) {
-    return (e as Error).name === 'PasswordException' ? '' : null;
+  } catch {
+    return '';
   }
 }
 
@@ -715,11 +712,24 @@ Output path:
 
   let nRenamed = 0, nUnchanged = 0, nSkipped = 0;
 
-  for (const fullPath of pdfs) {
+  // Returns false if the file couldn't be moved, for example because another run got to it first.
+  const move = (source: string, target: string): boolean => {
+    try {
+      mkdirSync(dirname(target), { recursive: true });
+      renameSync(source, target);
+      return true;
+    } catch (e) {
+      console.log(`FAILED     ${(e as Error).message}`);
+      nSkipped++;
+      return false;
+    }
+  };
+
+  for await (const { path: fullPath, state } of downloads([...new Set(pdfs)])) {
     const pdf = basename(fullPath);
-    const pdfText = await extractText(fullPath);
-    if (pdfText === null) {
-      // Naming it from the filename alone could file it under the wrong date.
+    const pdfText = state === 'cut off' ? '' : await extractText(fullPath);
+    if (state === 'cut off' || (state === 'unmarked' && !extractDate(pdfText, config.date_labels))) {
+      // Part of it may be missing, and its filename alone could give the wrong date.
       console.log(`UNREADABLE ${pdf}`);
       nSkipped++;
       continue;
@@ -744,7 +754,7 @@ Output path:
           const tag = dryRun ? 'DRY RUN' : 'RENAME ';
           console.log(`${tag}    ${pdf}`);
           console.log(`           → ${target}`);
-          if (!dryRun) renameSync(fullPath, target);
+          if (!dryRun && !move(fullPath, target)) continue;
           nRenamed++;
           continue;
         }
@@ -760,7 +770,7 @@ Output path:
 
     const dateLabels = company.date_labels ?? config.date_labels;
     const isoDate = extractDate(await getText(), dateLabels)
-      ?? parseDate(basename(fullPath, '.pdf'));
+      ?? (state === 'complete' ? parseDate(basename(fullPath, '.pdf')) : null);
 
     if (!isoDate) {
       const snippet = (await getText()).slice(0, 300).replace(/\s+/g, ' ').trim();
@@ -791,10 +801,7 @@ Output path:
     console.log(`${tag}    ${pdf}`);
     console.log(`           → ${target}`);
 
-    if (!dryRun) {
-      if (!config.rename_in_place) mkdirSync(effectiveDir, { recursive: true });
-      renameSync(fullPath, target);
-    }
+    if (!dryRun && !move(fullPath, target)) continue;
     nRenamed++;
   }
 
