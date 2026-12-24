@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { installWatcher, uninstallWatcher } from './watcher.js';
+import { waitForDownload } from './download.js';
 
 // pdfjs-dist requires a worker even in Node — point it at the bundled file
 const require = createRequire(import.meta.url);
@@ -137,8 +138,11 @@ function initConfig(configPath?: string): void {
 // PDF text extraction
 // ---------------------------------------------------------------------------
 
-async function extractText(pdfPath: string): Promise<string> {
+// Returns null if the file can't be read as a PDF, such as an unfinished download.
+// A password-protected PDF is complete, so it counts as having no text.
+async function extractText(pdfPath: string): Promise<string | null> {
   try {
+    await waitForDownload(pdfPath);
     const data = new Uint8Array(readFileSync(pdfPath));
     const doc = await getDocument({ data, verbosity: 0 }).promise;
     const pages: string[] = [];
@@ -152,8 +156,8 @@ async function extractText(pdfPath: string): Promise<string> {
       );
     }
     return pages.join('\n');
-  } catch {
-    return '';
+  } catch (e) {
+    return (e as Error).name === 'PasswordException' ? '' : null;
   }
 }
 
@@ -713,14 +717,16 @@ Output path:
 
   for (const fullPath of pdfs) {
     const pdf = basename(fullPath);
-    let cachedText: string | null = null;
-    const getText = async (): Promise<string> => {
-      if (cachedText === null) cachedText = await extractText(fullPath);
-      return cachedText;
-    };
+    const pdfText = await extractText(fullPath);
+    if (pdfText === null) {
+      // Naming it from the filename alone could file it under the wrong date.
+      console.log(`UNREADABLE ${pdf}`);
+      nSkipped++;
+      continue;
+    }
+    const getText = async (): Promise<string> => pdfText;
 
-    const { company, text } = await matchCompany(fullPath, getText, config.companies);
-    if (text) cachedText = text;
+    const { company } = await matchCompany(fullPath, getText, config.companies);
 
     if (!company) {
       const rawText = await getText();
