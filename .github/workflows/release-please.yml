@@ -34,5 +34,6 @@ jobs:
           node-version: '24'  # trusted publishing needs npm 11.5.1 or later
           check-latest: true
           registry-url: 'https://registry.npmjs.org'
-      - run: npm ci
-      - run: npm publish --access public --provenance
+      - run: npm ci --ignore-scripts
+      # npm explains a failed trusted-publishing check only at this log level.
+      - run: npm publish --access public --provenance --loglevel verbose
