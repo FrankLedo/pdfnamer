@@ -105,6 +105,7 @@ The config file lives at `~/.config/pdfnamer/config.json` by default. Pass `--co
 | `date_labels` | `["Statement Date:", ...]` | Labels searched in every PDF when extracting the statement date. Can be overridden per company. |
 | `rename_in_place` | `false` | When `true`, rename files in their current directory instead of moving them to `output_path`. The filename format is still controlled by the basename of `output_path`. Useful for receipts folders you want to keep in place but make searchable. |
 | `unmatched_prefix` | `false` | When `true`, files that don't match any company entry are still renamed: a date prefix (`{date} - `) is prepended to the original filename. Files that can't yield any date, or whose name already starts with a date, are left unchanged. Pairs well with `rename_in_place`. |
+| `duplicates` | `"trash"` | What to do with a file that is already filed. `"trash"` moves the new copy to the macOS Trash; `"leave"` leaves it where it is. See [Duplicate downloads](#duplicate-downloads). |
 
 ### Output path tokens
 
@@ -192,6 +193,24 @@ Dates are extracted in this order — the first successful result is used:
 - `MM/DD/YY` and `MM-DD-YY`
 - `YYYYMMDDHHmmss` embedded in filenames (e.g. utility download filenames)
 - Bare `YYYY` (tax year — mapped to December 31 of that year)
+
+## Duplicate downloads
+
+When the target name is already taken, pdfnamer compares the new file with the
+existing one and any numbered copies (`(2)`, `(3)`, ...):
+
+- **Same document:** the new copy is moved to the Trash, a notification names the
+  file you already have, and the log shows `DUPLICATE`. Files match when their
+  bytes are identical, or when everything drawn on every page is: text, images,
+  graphics, form values, and annotations. Many sites regenerate the PDF on every
+  download, so the bytes alone often differ.
+- **Different document, or one that can't be compared reliably:** both are kept,
+  and the new one gets a number. PDFs with digital signatures, attachments, or XFA
+  forms only match when their bytes are identical.
+
+Moving to the Trash requires macOS 15 or later. Elsewhere, duplicates are reported
+and left in place. Set `"duplicates": "leave"` to get that behavior everywhere, or
+use `--dry-run` to see duplicates without touching them.
 
 ## Quick Action (macOS)
 
