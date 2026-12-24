@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { installWatcher, uninstallWatcher } from './watcher.js';
-import { findDuplicate, trashDuplicate } from './duplicates.js';
+import { findDuplicate, setAsideDuplicate } from './duplicates.js';
 import { downloads } from './download.js';
 
 // pdfjs-dist requires a worker even in Node — point it at the bundled file
@@ -714,15 +714,15 @@ Output path:
 
   let nRenamed = 0, nUnchanged = 0, nSkipped = 0, nDuplicate = 0;
 
-  // Reports (and, unless configured otherwise, trashes) a repeat download.
+  // Reports (and, unless configured otherwise, sets aside) a repeat download.
   const handledAsDuplicate = async (source: string, dir: string, name: string): Promise<boolean> => {
     const existing = await findDuplicate(source, dir, name);
     if (!existing) return false;
     console.log(`DUPLICATE  ${basename(source)}`);
     console.log(`           = ${existing}`);
     if (!dryRun) {
-      const trashed = (config.duplicates ?? 'trash') === 'trash' && trashDuplicate(source, existing);
-      console.log(`           ${trashed ? 'moved to Trash' : 'left in place'}`);
+      const setAside = (config.duplicates ?? 'trash') === 'trash';
+      console.log(`           ${setAside ? setAsideDuplicate(source, existing) : 'left in place'}`);
     }
     nDuplicate++;
     return true;

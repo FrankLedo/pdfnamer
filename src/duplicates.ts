@@ -11,9 +11,9 @@ import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
-import { readFileSync, readdirSync, statSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync } from 'fs';
 import { createRequire } from 'module';
-import { basename, dirname, join } from 'path';
+import { basename, dirname, join, parse } from 'path';
 
 const pdfjsDir = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
 
@@ -176,33 +176,57 @@ export async function findDuplicate(source: string, dir: string, name: string): 
 type Run = (command: string, args: string[]) => unknown;
 const runQuietly: Run = (command, args) => execFileSync(command, args, { stdio: 'ignore', timeout: 30_000 });
 
+// Moves source into a Duplicates folder beside it, without overwriting anything there.
+function moveToDuplicatesFolder(source: string): string {
+  const dir = join(dirname(source), 'Duplicates');
+  mkdirSync(dir, { recursive: true });
+  const { name, ext } = parse(source);
+  let target = join(dir, `${name}${ext}`);
+  for (let n = 2; existsSync(target); n++) target = join(dir, `${name} (${n})${ext}`);
+  renameSync(source, target);
+  return target;
+}
+
+function notify(title: string, message: string, run: Run): void {
+  try {
+    // Passed as arguments so a filename can't inject AppleScript.
+    run('/usr/bin/osascript', [
+      '-e', 'on run argv',
+      '-e', 'display notification (item 2 of argv) with title (item 1 of argv)',
+      '-e', 'end run',
+      title, message,
+    ]);
+  } catch {
+    /* a courtesy; the log still records the duplicate */
+  }
+}
+
 /**
- * Moves a duplicate to the macOS Trash and posts a notification naming the kept file.
- * Returns false, leaving the file in place, when the Trash isn't available
- * (/usr/bin/trash ships with macOS 15 and later).
+ * Moves a duplicate to the macOS Trash, or to a Duplicates folder beside it when
+ * the Trash isn't available: macOS denies it to background jobs such as the folder
+ * watcher, and /usr/bin/trash ships only with macOS 15 and later. Then posts a
+ * notification naming the kept file. Returns what happened, for the log.
  */
-export function trashDuplicate(
+export function setAsideDuplicate(
   source: string,
   existing: string,
   run: Run = runQuietly,
   platform: string = process.platform
-): boolean {
-  if (platform !== 'darwin') return false;
+): string {
+  const isMac = platform === 'darwin';
+  let place = 'Trash';
+  let outcome = 'moved to Trash';
   try {
+    if (!isMac) throw new Error('no Trash');
     run('/usr/bin/trash', ['-s', source]);
   } catch {
-    return false;
+    try {
+      outcome = `moved to ${moveToDuplicatesFolder(source)}`;
+      place = 'Duplicates folder';
+    } catch {
+      return 'left in place';
+    }
   }
-  try {
-    // The message is passed as an argument so a filename can't inject AppleScript.
-    run('/usr/bin/osascript', [
-      '-e', 'on run argv',
-      '-e', 'display notification (item 1 of argv) with title "pdfnamer: duplicate moved to Trash"',
-      '-e', 'end run',
-      `Already have ${basename(existing, '.pdf')}`,
-    ]);
-  } catch {
-    /* the notification is a courtesy; the log still records the duplicate */
-  }
-  return true;
+  if (isMac) notify(`Duplicate moved to ${place}`, `Already have ${basename(existing, '.pdf')}`, run);
+  return outcome;
 }
