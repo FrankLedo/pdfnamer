@@ -21,3 +21,6 @@ coverage/
 # npm auth token — never commit
 .npmrc
 .claude/
+
+# Local design docs (specs/plans) — keep on disk, do not track
+docs/superpowers/
